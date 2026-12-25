@@ -17,9 +17,12 @@ python3 -m http.server 8080
 
 Then open http://localhost:8080. BusX needs Chrome or Edge for the microphone.
 
-## Put it online with GitHub Pages
+## Where it is live
 
-Every push to the `gh-pages` branch goes live at https://suhas2428.github.io/suhas-portfolio/
+Every push to the `gh-pages` branch goes live on Cloudflare within about a minute:
+https://suhas-portfolio.suhasmohan2404.workers.dev
+
+`wrangler.jsonc` holds the Cloudflare settings. `.assetsignore` lists files that stay off the public site.
 
 ## Retrain the fraud model
 
