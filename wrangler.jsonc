@@ -1,0 +1,6 @@
+{
+  // Cloudflare: serves this folder as a static site. No build step.
+  "name": "suhas-portfolio",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./" }
+}
