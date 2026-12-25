@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Card fraud detection</title>
+<meta name="claude:search" content="A live card fraud monitor. Simulated payments stream across the screen, two machine learning models score each one in the browser, and suspicious payments rise above an alert line. People can block a card, clear a false alarm, move the alert line, test a payment of their own and copy a report. Deep teal with banknote-style engraved lines. Also known as an anomaly detection dashboard or transaction monitor.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="A card fraud monitor that scores payments in the browser with two trained models.">
+<style>
+@font-face{font-family:RH;src:url(redhat.woff2) format("woff2");font-weight:300 900;font-display:swap}
+@font-face{font-family:RH;src:url(redhat-rupee.woff2) format("woff2");font-weight:300 900;unicode-range:U+20B9}
+:root{color-scheme:dark;--deep:#04363c;--mid:#0a4a50;--mint:#dff5ea;--aqua:#86dccb;--hot:#ff5470;--soft:#a9cfc7}
+*{box-sizing:border-box;min-width:0}html{scroll-behavior:smooth;scroll-padding-top:20px}
+body{margin:0;background:var(--deep);color:var(--mint);font:500 17px/1.5 RH,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;font-weight:800;line-height:1.05;letter-spacing:-.025em;text-wrap:balance}h2{font-size:clamp(31px,4.3vw,50px)}
+.w{max-width:1240px;margin:auto;padding-inline:max(16px,4vw)}section{padding-block:clamp(48px,7vw,96px)}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;min-height:44px;border:0;border-radius:99px;padding:8px 20px;background:var(--mint);color:#04262a;font-weight:700}button:active{transform:scale(.97)}
+button.q{background:none;color:inherit;box-shadow:inset 0 0 0 1.5px currentColor}button.r{background:var(--hot);color:#2b020a}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--hot)}:focus-visible{outline:3px solid #fff;outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+@view-transition{navigation:auto}
+</style></head><body>
+<style>
+header{position:relative}.nav{display:flex;flex-wrap:wrap;gap:4px 24px;padding-block:16px;align-items:center}.nav b{font-weight:800;font-size:19px;margin-right:auto}.nav a{color:inherit;text-decoration:none;padding:9px 0}.nav a:hover{text-decoration:underline;text-underline-offset:6px}
+h1{font-size:clamp(36px,5.6vw,72px);padding-top:18px;max-width:17ch}.sub{margin:12px 0 0;max-width:62ch;color:var(--soft)}
+#tape{display:block;width:100%;height:clamp(300px,42vh,430px);margin-top:14px;cursor:pointer;touch-action:pan-y}
+.ctl{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:10px 18px;align-items:center;padding-block:8px 26px}.ctl label{white-space:nowrap}
+@media(max-width:700px){.ctl{grid-template-columns:auto minmax(0,1fr)}.ctl label{white-space:normal}.ctl input{grid-column:1/-1}}
+</style>
+<header><div class="w"><nav class="nav" aria-label="Main"><b>Card fraud detection</b><a href="#test">Test a payment</a><a href="#line">Accuracy</a><a href="#log">Report</a></nav>
+<h1 id="head">Watching card payments</h1><p class="sub">Each dot is a payment. Two models score it at the scan line, and it rises if it looks wrong. The payments are simulated, with fraud stepped up to 1 in 12 so there is something to watch.</p></div>
+<canvas id="tape" role="img" aria-label="Stream of payments sorted by fraud risk"></canvas>
+<div class="w ctl"><button id="play">Pause</button><button id="fast" class="q" aria-pressed="false">Speed up</button><input id="th" type="range" min="2" max="98" value="35" aria-label="Alert line, risk out of 100"><label for="th">Alert at risk <b id="thv">35</b></label></div></header>
+
+<style>
+.al{background:var(--mint);color:#04262a}.al .w{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px 64px;align-items:center}
+.card{width:100%;aspect-ratio:1.586;border-radius:18px;display:block;box-shadow:0 18px 40px #04262a40}
+.rs{list-style:none;padding:0;margin:18px 0}.rs li{display:grid;grid-template-columns:minmax(0,1fr) 34%;gap:12px;align-items:center;padding:7px 0;border-top:1px solid #04262a30}.rs i{height:14px;background:#d11f40;display:block;border-radius:2px}.rs i.g{background:#1c8a78}
+.al p{margin:8px 0 0}.bt{display:flex;flex-wrap:wrap;gap:10px}.al button{background:#04262a;color:#fff}.al button.q{background:none;color:#04262a}.al button.r{background:#d11f40;color:#fff}.queue{margin-top:14px;font-weight:600}
+@media(max-width:820px){.al .w{grid-template-columns:minmax(0,1fr)}.card{max-width:440px}}
+</style>
+<section class="al" id="alert"><div class="w"><canvas class="card" id="c1" role="img" aria-label="Card involved in the alert"></canvas><div aria-live="polite" id="abox"></div></div></section>
+
+<style>
+.tg{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:36px 64px;margin-top:26px;align-items:start}.pre{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}.pre button{min-height:44px}
+.f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 30px}.f label{display:flex;justify-content:space-between;gap:8px}.f output{font-weight:800;white-space:nowrap}.ck{display:flex;flex-wrap:wrap;gap:8px;grid-column:1/-1}.ck label{border:1.5px solid var(--aqua);border-radius:99px;padding:9px 18px;cursor:pointer;min-height:44px}.ck label:has(:checked){background:var(--aqua);color:#04262a;font-weight:700}.ck input{position:absolute;opacity:0}.ck label:has(:focus-visible){outline:3px solid #fff;outline-offset:3px}
+#score{font-size:clamp(28px,3.4vw,40px);font-weight:800;line-height:1.1;margin:20px 0 0}#test .rs li{border-color:#ffffff30}#test .rs i{background:var(--hot)}#test .rs i.g{background:var(--aqua)}
+@media(max-width:820px){.tg{grid-template-columns:minmax(0,1fr)}.tg>div:last-child{order:-1}}@media(max-width:480px){.f{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="test" style="background:var(--mid)"><div class="w"><h2>Test a payment of your own</h2><div class="pre" id="pre"></div>
+<div class="tg"><div class="f" id="form"></div><div><canvas class="card" id="c2" role="img" aria-label="Test card. Its engraved lines distort as risk rises."></canvas><p id="score" aria-live="polite"></p><ul class="rs" id="why"></ul></div></div></div></section>
+
+<style>
+.k{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px 48px;margin:30px 0}.k div{border-top:3px solid currentColor;padding-top:12px}.k strong{display:block;font-size:clamp(38px,5.4vw,68px);line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.k .h{color:var(--hot)}#hist{width:100%;height:250px;display:block}.hh{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:24px 56px}.hh p{margin:0 0 12px;max-width:60ch}
+@media(max-width:760px){.k,.hh{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="line"><div class="w"><h2 id="lh"></h2><div class="k" id="k"></div><div class="hh"><svg id="hist" role="img" aria-label="Risk scores of genuine and fraudulent payments"></svg><div id="lt"></div></div></div></section>
+
+<style>
+#log{background:var(--hot);color:#2b020a}.lg{display:grid;grid-template-columns:70px minmax(0,1fr) 110px 90px 130px;gap:4px 16px;padding:12px 0;border-top:1.5px solid #2b020a55;align-items:center;font-variant-numeric:tabular-nums}.lg b{font-weight:800}#log .bt{margin:18px 0 22px}#log button{background:#2b020a;color:#fff}#log button.q{background:none;color:#2b020a}
+.lg span:nth-child(3){text-align:right;font-weight:700}footer{background:#021f23;padding-block:32px}footer .w{display:flex;flex-wrap:wrap;gap:12px 48px;justify-content:space-between}footer p{margin:0;max-width:64ch;color:var(--soft)}
+@media(max-width:640px){.lg{grid-template-columns:minmax(0,1fr) auto}.lg span:nth-child(1){display:none}.lg span:nth-child(4)::before{content:"Risk "}.lg span:nth-child(5){text-align:right}}
+</style>
+<section id="log"><div class="w"><h2 id="loh">Alert report</h2><div class="bt"><button id="cp">Copy report as CSV</button></div><div id="rows"></div></div></section>
+<footer><div class="w"><p>Trained in Python with scikit-learn on 42,000 simulated payments and checked on 18,000 it had never seen. Real bank data would behave differently, so treat the figures as a demonstration.</p><p>Built by <a href="../" style="color:inherit">Suhas C</a></p></div></footer>
+<script src="model.js"></script>
+<script>{
+const $=i=>document.getElementById(i),M=window.MODEL,F=M.features,calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const inr=n=>'₹'+Math.round(n).toLocaleString('en-IN'),CH=['Chip','Tap','Swipe','Online'];
+const sig=z=>1/(1+Math.exp(-z)),lg=p=>Math.log(p/(1-p));
+/* gradient boosting: walk every tree, credit each split's change to its feature */
+const gb=x=>{let z=M.gb.init;const c=new Float64Array(F.length);for(const[f,t,l,r,v]of M.gb.trees){let i=0;z+=M.gb.lr*v[0];while(l[i]>=0){const n=x[f[i]]<=t[i]?l[i]:r[i];c[f[i]]+=M.gb.lr*(v[n]-v[i]);z+=M.gb.lr*(v[n]-v[i]);i=n}}return{p:sig(z),c}};
+const iso=x=>{let s=0;for(const[f,t,l,r,v]of M.iso.trees){let i=0;while(l[i]>=0)i=x[f[i]]<=t[i]?l[i]:r[i];s+=v[i]}return 2**(-(s/M.iso.trees.length)/M.iso.c)};
+const hm=h=>{const m=Math.round(h*60)%1440;return String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+const gapT=m=>m<60?`${m<10?(+m).toFixed(1).replace('.0',''):Math.round(m)} min`:m<2880?`${Math.round(m/60)} h`:`${Math.round(m/1440)} days`;
+const say={amount:x=>`Amount of ${inr(x[0])}`,ratio:x=>x[1]>=1?`${x[1].toFixed(1)} times the usual spend`:`${Math.round(x[1]*100)}% of the usual spend`,hour:x=>`Made at ${hm(x[2])}`,dist:x=>x[7]?'Paid online, no location':`${Math.round(x[3])} km from home`,gap:x=>`${gapT(x[4])} since the last use`,velocity:x=>`Used ${x[5]} times in the past hour`,swipe:x=>x[6]?'Magnetic stripe swiped':'Stripe not used',online:x=>x[7]?'Card not present':'Card was present',newdev:x=>x[8]?'New device':'Known device',newmer:x=>x[9]?'First time at this shop':'Has paid here before',abroad:x=>x[10]?'Shop is in another country':'Shop is in India'};
+const why=(x,c,n=5)=>[...c].map((v,i)=>[v,i]).filter(([v,i])=>i<6||(v>0)===!!x[i]).sort((a,b)=>Math.abs(b[0])-Math.abs(a[0])).slice(0,n).filter(a=>Math.abs(a[0])>.05);
+const reasons=(x,c)=>{const w=why(x,c),m=Math.max(...w.map(a=>Math.abs(a[0])),1);return w.map(([v,i])=>`<li><span>${say[F[i]](x)}</span><i class="${v>0?'':'g'}" style="width:${Math.max(4,Math.abs(v)/m*100)}%" title="${v>0?'Raises':'Lowers'} the risk"></i></li>`).join('')};
+const SH=[['Fuel station','Pharmacy','Restaurant','Supermarket'],['Tea shop','Metro gate','Bakery','Grocery store'],['Jewellery store','Electronics shop','Hotel desk','Fuel station'],['Online store','Ticket site','Food delivery app','App store']];
+const pay=M.rows.map((r,i)=>{const x=r.slice(0,11),g=gb(x);return{id:i,x,p:g.p,c:g.c,a:iso(x),ch:r[11],y:r[12],kind:r[13],shop:SH[r[11]][(i*7)%4],card:String(1000+(i*7919)%9000)}});
+let th=.35,ptr=0,seen=[],live=[],alerts=[],cur=null,run=true,fast=false,tm=0;
+/* ---------- guilloche card: engraved lines that lose their rhythm as risk rises ---------- */
+const card=(cv,p,num,t)=>{const q=Math.min(2,devicePixelRatio||1),w=cv.clientWidth,h=cv.clientHeight;if(!w)return;if(cv.width!==Math.round(w*q)){cv.width=Math.round(w*q);cv.height=Math.round(h*q)}const g=cv.getContext('2d');g.setTransform(q,0,0,q,0,0);
+ const k=Math.max(0,Math.min(1,(lg(Math.min(.999,Math.max(.001,p)))+4)/8)),mix=(a,b)=>a.map((v,i)=>Math.round(v+(b[i]-v)*k));g.fillStyle=`rgb(${mix([10,92,96],[186,22,56])})`;g.fillRect(0,0,w,h);g.lineWidth=.8;
+ for(let j=0;j<34;j++){g.strokeStyle=`rgba(${mix([170,240,222],[255,214,190])},${.25+.3*(j%3===0)})`;g.beginPath();for(let i=0;i<=120;i++){const u=i/120,a=u*Math.PI*2,n=k*k*18*Math.sin(u*37+j*1.7+t*3)*Math.sin(j*.9+t*2+u*5);const y=h*.5+Math.sin(a*2+j*.19+t*.4)*h*.3*Math.cos(j*.092)+Math.sin(a*5-j*.1)*h*.06+n;i?g.lineTo(u*w,y):g.moveTo(0,y)}g.stroke()}
+ const f=w/420;g.fillStyle='#e9d9a6';g.beginPath();g.roundRect(30*f,76*f,54*f,40*f,7*f);g.fill();g.strokeStyle='#8a7434';g.lineWidth=1.2*f;g.beginPath();for(const d of[13,27]){g.moveTo(30*f,(76+d)*f);g.lineTo(84*f,(76+d)*f)}g.moveTo(57*f,76*f);g.lineTo(57*f,116*f);g.stroke();
+ g.fillStyle='#fff';g.font=`700 ${26*f}px RH,sans-serif`;g.fillText('••••  ••••  ••••  '+num,30*f,172*f);g.font=`600 ${15*f}px RH,sans-serif`;g.fillText('Sample card',30*f,226*f);g.textAlign='right';g.font=`800 ${44*f}px RH,sans-serif`;g.fillText(Math.round(p*100),390*f,64*f);g.font=`600 ${15*f}px RH,sans-serif`;g.fillText('risk out of 100',390*f,86*f);g.textAlign='left'};
+/* ---------- tape ---------- */
+const tp=$('tape'),g=tp.getContext('2d');let W,H;const size=()=>{const q=Math.min(2,devicePixelRatio||1);W=tp.clientWidth;H=tp.clientHeight;tp.width=W*q;tp.height=H*q;g.setTransform(q,0,0,q,0,0)};
+const Y=p=>{const z=Math.max(-7,Math.min(6.5,lg(Math.min(.9995,Math.max(.0005,p)))));return H-26-(H-52)*(z+7)/13.5};const SX=()=>W*.8;
+const add=x=>{live.push({t:pay[ptr%pay.length],x,s:0,r:0});ptr++};
+const score=o=>{o.s=1;const t=o.t;seen.push(t);if(t.p>=th){o.r=1;const a={t,st:'Waiting',tm:new Date()};alerts.unshift(a);if(alerts.length>200)alerts.pop();if(!cur||cur.st!=='Waiting')pick(a);else queue();log()}head()};
+const head=()=>{let c=0,f=0,m=0;for(const t of seen)t.p>=th?(t.y?c++:f++):t.y&&m++;$('head').textContent=`${c} of ${c+m} frauds caught, ${f} false alarm${f===1?'':'s'}`};
+const paint=()=>{g.clearRect(0,0,W,H);const y=Y(th),sx=SX();g.fillStyle='#ff547026';g.fillRect(0,0,W,y);g.fillStyle='#ff5470';g.fillRect(0,y-1.5,W,3);g.font='700 16px RH,sans-serif';g.fillText('Alert above this line',16,y-10);
+ g.strokeStyle='#dff5ea66';g.lineWidth=1.5;g.beginPath();g.moveTo(sx,0);g.lineTo(sx,H);g.stroke();const gr=g.createLinearGradient(sx,0,sx+46,0);gr.addColorStop(0,'#86dccb55');gr.addColorStop(1,'#86dccb00');g.fillStyle=gr;g.fillRect(sx,0,46,H);g.fillStyle='#dff5ea';if(W>560)g.fillText('Scan line',sx+10,22);
+ for(const o of live){const t=o.t,e=o.s?1-(1-o.s2)**3:0,yy=H/2+(Y(t.p)-H/2)*e;o.y=yy;const hot=o.s&&t.p>=th,r=o.s?4+Math.min(9,Math.sqrt(t.x[0])/11):5;
+  if(hot){if(o.r>.02){g.strokeStyle=`rgba(255,84,112,${o.r})`;g.lineWidth=2;g.beginPath();g.arc(o.x,yy,r+(1-o.r)*46,0,7);g.stroke();o.r*=.965}g.fillStyle='#ff5470';g.beginPath();g.arc(o.x,yy,r+2,0,7);g.fill();if(cur?.t===t){g.strokeStyle='#fff';g.lineWidth=2.5;g.beginPath();g.arc(o.x,yy,r+7,0,7);g.stroke()}if(W>640){g.fillStyle='#fff';g.font='600 14px RH,sans-serif';g.fillText(inr(t.x[0]),o.x+r+9,yy+5)}}
+  else{g.fillStyle=o.s?`rgba(134,220,203,${t.y?1:.75})`:'#dff5ea';g.beginPath();g.arc(o.x,yy,r,0,7);g.fill();if(o.s&&t.y){g.strokeStyle='#ff5470';g.lineWidth=2.5;g.stroke()}}}
+ g.fillStyle='#a9cfc7';g.font='600 15px RH,sans-serif';g.fillText('Looks genuine',16,y+22)};
+let lastT=0,need=0,vis=true;new IntersectionObserver(e=>vis=e[0].isIntersecting).observe(tp);
+const step=dt=>{const v=(fast?.17:.062)*dt*(W/1200+.35);need+=v;const gapx=W<600?46:52;if(need>gapx){need=0;add(W+12)}for(const o of live){o.x-=v;if(!o.s&&o.x<SX()){score(o);o.s2=0}if(o.s)o.s2=Math.min(1,(o.s2||0)+dt/650)}live=live.filter(o=>o.x>-30)};
+const loop=t=>{const dt=Math.min(50,t-lastT);lastT=t;tm+=dt/1000;if(run)step(dt);if(vis)paint();const r=$('c1').getBoundingClientRect();if(cur&&r.bottom>0&&r.top<innerHeight)card($('c1'),cur.t.p,cur.t.card,tm);const s=$('c2').getBoundingClientRect();if(s.bottom>0&&s.top<innerHeight)card($('c2'),tst,'0042',tm);requestAnimationFrame(loop)};
+tp.onclick=e=>{const r=tp.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;const o=live.filter(o=>o.s).map(o=>[Math.hypot(o.x-x,o.y-y),o]).sort((a,b)=>a[0]-b[0])[0];if(o&&o[0]<34){pick(alerts.find(a=>a.t===o[1].t)||{t:o[1].t,st:'Passed'});$('alert').scrollIntoView({block:'nearest'})}};
+/* ---------- alert box ---------- */
+const queue=()=>{const n=alerts.filter(a=>a.st==='Waiting'&&a!==cur).length,q=$('qn');if(q)q.textContent=n?`${n} more waiting`:'No others waiting'};
+const pick=a=>{cur=a;const t=a.t,x=t.x,odd=t.a>=M.iso.p99;$('abox').innerHTML=`<h2>${inr(x[0])} at ${/^[AEIOU]/.test(t.shop)?'an':'a'} ${t.shop.toLowerCase()}</h2><p>${CH[t.ch]} payment on card ending ${t.card} at ${hm(x[2])}. ${odd?'The anomaly model agrees: this is stranger than 99% of genuine payments.':'The anomaly model finds it less unusual, so look closely.'}</p><ul class="rs">${reasons(x,t.c)}</ul><div class="bt">${a.st==='Waiting'?'<button class="r" id="bk">Block card</button><button class="q" id="ok">It’s genuine</button>':`<b>${a.st==='Passed'?'Passed without an alert':a.st}. ${t.y?'It was fraud.':'It was a genuine payment.'}</b><button id="nx">Next alert</button>`}</div><p class="queue" id="qn"></p>`;queue();
+ const d=s=>()=>{a.st=s;log();pick(a)};if($('bk')){$('bk').onclick=d('Blocked');$('ok').onclick=d('Cleared')}if($('nx'))$('nx').onclick=()=>{const n=alerts.find(b=>b.st==='Waiting');if(n)pick(n);else $('qn').textContent='Nothing is waiting. New alerts will appear here.'};card($('c1'),t.p,t.card,tm)};
+const log=()=>{const b=alerts.filter(a=>a.st==='Blocked').length,c=alerts.filter(a=>a.st==='Cleared').length;$('loh').textContent=`${alerts.length} alerts, ${b} blocked, ${c} cleared`;$('rows').innerHTML=alerts.slice(0,12).map(a=>`<div class="lg"><span>${hm(a.t.x[2])}</span><span>${a.t.shop}, card ${a.t.card}</span><span>${inr(a.t.x[0])}</span><span>${Math.round(a.t.p*100)}</span><span><b>${a.st}</b></span></div>`).join('')};
+$('cp').onclick=async e=>{const s='time,card,shop,channel,amount,risk,anomaly_score,status,top_reason\n'+alerts.map(a=>[hm(a.t.x[2]),a.t.card,a.t.shop,CH[a.t.ch],a.t.x[0],Math.round(a.t.p*100),a.t.a.toFixed(3),a.st,`"${say[F[why(a.t.x,a.t.c,1)[0][1]]](a.t.x)}"`].join()).join('\n'),b=e.currentTarget;try{await navigator.clipboard.writeText(s);b.textContent='Copied report'}catch{b.textContent='Copying is blocked here'}setTimeout(()=>b.textContent='Copy report as CSV',2500)};
+/* ---------- threshold ---------- */
+const line=()=>{const b=Math.round(th*100),sum=a=>a.reduce((x,y)=>x+y,0),[N,P]=M.hist,fp=sum(N.slice(b)),tp=sum(P.slice(b)),fn=M.fraud-tp,n=M.n,f=v=>v.toLocaleString('en-IN');
+ $('thv').textContent=b;$('lh').textContent=`With the line at ${b}, it catches ${Math.round(tp/M.fraud*100)}% of fraud`;$('k').innerHTML=[[f(tp),`frauds caught out of ${M.fraud}`,''],[f(fn),'frauds missed','h'],[f(fp),`genuine customers bothered out of ${f(n-M.fraud)}`,'']].map(a=>`<div class="${a[2]}"><strong>${a[0]}</strong>${a[1]}</div>`).join('');
+ $('lt').innerHTML=`<p>Accuracy is ${((n-fp-fn)/n*100).toFixed(1)}%. That sounds great, but approving everything would score ${((n-M.fraud)/n*100).toFixed(1)}%, because fraud is rare. Caught, missed and bothered tell you more.</p><p>${tp+fp?Math.round(tp/(tp+fp)*100):0}% of alerts turn out to be real fraud. Move the alert line at the top of the page to trade one for the other.</p>`;
+ const s=$('hist'),w=s.clientWidth,h=s.clientHeight,B=25,bw=w/B,sc=v=>v?Math.log10(v+1)/Math.log10(n)*(h/2-24):0;let o='';for(let i=0;i<B;i++){const a=sum(N.slice(i*4,i*4+4)),c=sum(P.slice(i*4,i*4+4));o+=`<rect x="${i*bw+1}" width="${bw-2}" y="${h/2-sc(a)}" height="${sc(a)}" fill="#86dccb"/><rect x="${i*bw+1}" width="${bw-2}" y="${h/2+1}" height="${sc(c)}" fill="#ff5470"/>`}
+ const x=w*th;o+=`<line x1="${x}" x2="${x}" y1="0" y2="${h-22}" stroke="#fff" stroke-width="3"/><text x="${w/2}" y="20" text-anchor="middle" fill="#dff5ea" font-size="15" font-weight="600">Genuine</text><text x="${w/2}" y="${h-32}" text-anchor="middle" fill="#ff8ea1" font-size="15" font-weight="600">Fraud</text><text x="0" y="${h-3}" fill="#a9cfc7" font-size="14">Risk 0</text><text x="${w}" y="${h-3}" text-anchor="end" fill="#a9cfc7" font-size="14">100 (log scale)</text>`;s.innerHTML=o};
+$('th').oninput=e=>{th=e.target.value/100;line();head();test();if(!run)paint()};
+$('play').onclick=e=>{run=!run;e.currentTarget.textContent=run?'Pause':'Play'};$('fast').onclick=e=>{fast=!fast;e.currentTarget.setAttribute('aria-pressed',fast);e.currentTarget.textContent=fast?'Slow down':'Speed up'};
+/* ---------- test form ---------- */
+const FD=[['amt','Amount',10,60000,'log',inr],['avg','Usual spend',100,20000,'log',inr],['hr','Time of day',0,23.75,'lin',hm],['km','Distance from home',0,4000,'sq',v=>Math.round(v)+' km'],['gp','Since last use',.5,10000,'log',gapT],['vl','Uses in the past hour',0,12,'int',v=>v]];
+const PS={'Weekly groceries':[1800,1500,18.5,4,4000,0,1,0,0,0],'Card testing':[49,1200,3.2,0,2,6,3,1,1,0],'Account takeover':[14500,1600,1.7,0,900,0,3,1,1,0],'Cloned card':[8200,1400,14,1450,35,0,2,0,1,1]};
+const to=(v,f)=>f[4]==='log'?Math.log(v/f[2])/Math.log(f[3]/f[2])*1000:f[4]==='sq'?Math.sqrt(v/f[3])*1000:(v-f[2])/(f[3]-f[2])*1000,fr=(s,f)=>{s/=1000;return f[4]==='log'?f[2]*(f[3]/f[2])**s:f[4]==='sq'?f[3]*s*s:f[4]==='int'?Math.round(f[2]+(f[3]-f[2])*s):f[2]+(f[3]-f[2])*s};
+$('form').innerHTML=FD.map(f=>`<div><label for="t-${f[0]}">${f[1]}<output id="o-${f[0]}"></output></label><input type="range" id="t-${f[0]}" min="0" max="1000"></div>`).join('')+`<div class="ck" role="radiogroup" aria-label="How it was paid">${CH.map((c,i)=>`<label><input type="radio" name="ch" id="ch${i}" value="${i}">${c}</label>`).join('')}</div><div class="ck">${['New device','New shop','Another country'].map((c,i)=>`<label><input type="checkbox" id="ck${i}">${c}</label>`).join('')}</div>`;
+let tst=0;const test=()=>{const v=FD.map(f=>{const x=fr(+$('t-'+f[0]).value,f);$('o-'+f[0]).textContent=f[5](x);return x}),ch=+document.querySelector('[name=ch]:checked').value,x=[v[0],v[0]/v[1],v[2],ch===3?0:v[3],v[4],v[5],+(ch===2),+(ch===3),+$('ck0').checked,+$('ck1').checked,+$('ck2').checked],r=gb(x),a=iso(x);tst=r.p;
+ $('score').textContent=`Risk ${Math.round(r.p*100)}: ${r.p>=th?'this would raise an alert':'this would go through'}`;$('why').innerHTML=reasons(x,r.c)+`<li style="display:block">${a>=M.iso.p99?'The anomaly model also finds it stranger than 99% of genuine payments.':a>M.iso.p50?'The anomaly model finds it a little unusual.':'The anomaly model finds it ordinary.'}</li>`;if(calm)card($('c2'),tst,'0042',0)};
+const preset=k=>{const p=PS[k];FD.forEach((f,i)=>$('t-'+f[0]).value=to(p[i],f));$('ch'+p[6]).checked=true;[0,1,2].forEach(i=>$('ck'+i).checked=!!p[7+i]);test()};
+$('pre').innerHTML=Object.keys(PS).map(k=>`<button class="q">${k}</button>`).join('');$('pre').onclick=e=>{if(PS[e.target.textContent])preset(e.target.textContent)};$('form').oninput=test;
+/* ---------- start mid-shift ---------- */
+size();for(let i=0;i<46;i++){const t=pay[ptr++];seen.push(t);if(t.p>=th)alerts.unshift({t,st:t.y?'Blocked':'Cleared'})}
+const gx=W<600?46:52;for(let x=20;x<W;x+=gx){add(x);const o=live.at(-1);if(x<SX()){score(o);o.s2=1;o.r=0}}
+if(!cur)pick(alerts[0]);preset('Account takeover');head();line();log();
+card($('c2'),tst,'0042',0);document.fonts?.ready.then(()=>{card($('c1'),cur.t.p,cur.t.card,tm);card($('c2'),tst,'0042',tm)});
+if(calm){run=false;$('play').textContent='Play';}lastT=performance.now();requestAnimationFrame(loop);
+let rw=innerWidth;addEventListener('resize',()=>{if(rw!==innerWidth){rw=innerWidth;size();line()}});
+window.__check=()=>[M.rows.slice(0,5).map(r=>gb(r).p),M.check[0],M.rows.slice(0,5).map(r=>iso(r)),M.check[1]];
+}</script></body></html>
