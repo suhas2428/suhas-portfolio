@@ -4,7 +4,7 @@ Four static sites. No build step.
 
 | Folder | What it is |
 | --- | --- |
-| `/` | Portfolio: opening film in WebGL, live service demos, editing timeline, contact form |
+| `/` | Portfolio: 3D opening film, scroll dive through the lens, live service demos, editing timeline, contact form |
 | `/finwise/` | FinWise AI: expense tracker with a text classifier and month-end forecast, all in the browser |
 | `/fraud/` | Credit card fraud detection: scikit-learn models exported to JavaScript |
 | `/busx/` | BusX AI: voice-first bus booking for blind and low-vision travellers (sample timetable) |
@@ -19,8 +19,7 @@ Then open http://localhost:8080. BusX needs Chrome or Edge for the microphone.
 
 ## Put it online with GitHub Pages
 
-Settings, Pages, Deploy from a branch, choose `gh-pages` and `/ (root)`, Save.
-The site will be at https://suhas2428.github.io/suhas-portfolio/
+Every push to the `gh-pages` branch goes live at https://suhas2428.github.io/suhas-portfolio/
 
 ## Retrain the fraud model
 
@@ -35,4 +34,5 @@ All payments are simulated. On 18,000 held-out payments with the alert line at 3
 
 - Project links: the three `<a class="pj" href="...">` lines in `index.html`
 - Services, certificates, skills and contact address: `index.html` and the lists near the end of `main.js`
-- Photo: `assets/suhas.webp`. The dots in the opening film are sampled from it in `assets/points.js`
+- Opening film, light and particle shapes: `film.js`
+- Photo: `assets/suhas.webp`, a cutout with a clear background. If you change it, update the lens positions in `film.js`

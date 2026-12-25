@@ -4,84 +4,27 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t;
 const ease = t => t * t * (3 - 2 * t), out = t => 1 - (1 - t) ** 3;
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-const FONT = 'Any, Impact, sans-serif';
+const FONT = 'Unb, sans-serif';
 const fitCanvas = (c, cap = 2) => { const q = Math.min(cap, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight; c.width = w * q; c.height = h * q; const g = c.getContext('2d'); g.setTransform(q, 0, 0, q, 0, 0); return [g, w, h] };
 const onScreen = (el, fn) => { const o = new IntersectionObserver(e => fn(e[0].isIntersecting)); o.observe(el); return o };
 
-/* ---------------- name: seven letters sharing one fixed amount of width ---------------- */
-const nameEl = $('name'), BASE = 104;
-nameEl.innerHTML = [...'SUHAS C'].map(c => `<span aria-hidden="true">${c === ' ' ? '&nbsp;' : c}</span>`).join('');
-const letters = [...nameEl.children];
-let wd = letters.map(() => BASE), goal = wd.slice(), px = -1;
-const setW = () => letters.forEach((l, i) => l.style.fontStretch = wd[i].toFixed(1) + '%');
-const fitName = () => { wd = letters.map(() => BASE); setW(); nameEl.style.fontSize = '100px'; const r = document.createRange(); r.selectNodeContents(nameEl); nameEl.style.fontSize = Math.min(100 * innerWidth * .945 / r.getBoundingClientRect().width, innerHeight * .52) + 'px' };
-const nameGoal = t => {
-  if (px >= 0) { const v = letters.map(l => { const r = l.getBoundingClientRect(), d = (r.left + r.width / 2 - px) / (innerWidth * .15); return 44 * Math.exp(-d * d) }), m = v.reduce((a, b) => a + b) / v.length; goal = v.map(x => BASE + x - m) }
-  else goal = letters.map((_, i) => BASE + 11 * Math.sin(t * .9 + i * .9) - 11 * [0, 1, 2, 3, 4, 5, 6].reduce((a, k) => a + Math.sin(t * .9 + k * .9), 0) / 7);
-};
-
-/* ---------------- opening film: neural network, then portrait, then photo ---------------- */
-const hero = $('top'), me = $('me'), cv = $('gl'), flood = document.querySelector('.flood');
-let gl = null, U = {}, N = 0, T = 99, playing = false, lens = 0, lensT = 0, lx = 0, ly = 0, prog = null, box = null;
-const VS = `attribute vec4 a;attribute vec2 b;attribute vec3 c;attribute vec4 r;uniform vec2 res;uniform float t,m,burst,al,dpr,lens;uniform vec2 lp;uniform float lr;varying vec4 v;
-void main(){float k=smoothstep(r.x*.45,r.x*.45+.55,m);float f=fract(r.y+t*(.10+.12*r.z));vec2 p0=mix(a.xy,a.zw,f);vec2 p1=b+vec2(sin(t*2.+r.y*40.),cos(t*1.7+r.z*40.))*mix(.7,2.2,lens);
-vec2 d=p1-p0;vec2 n=vec2(-d.y,d.x);vec2 p=mix(p0,p1,k)+n*sin(k*3.1416)*(r.z-.5)*.7;p+=normalize(p1-res*vec2(.5,.45)+.001)*burst*burst*(300.+900.*r.y);
-gl_Position=vec4(p/res*vec2(2.,-2.)+vec2(-1.,1.),0.,1.);float node=step(length(a.xy-a.zw),40.);float big=mix(2.3+node*1.1,2.1+r.y*1.3,k);gl_PointSize=big*dpr;
-vec3 net=mix(vec3(.85,.8,1.),vec3(1.,.42,.25),step(.8,r.z));vec3 face=c*mix(1.25,1.,lens)+mix(.12,.0,lens);float vis=mix(1.,step(distance(p1,lp),lr),lens);v=vec4(mix(net,face,k),al*vis*mix(.45+.55*sin(f*3.1416),1.,max(k,node)));}`;
-const FS = `precision mediump float;varying vec4 v;void main(){float d=length(gl_PointCoord-.5);float e=smoothstep(.5,.32,d);gl_FragColor=vec4(v.rgb*v.a*e,v.a*e);}`;
-const initGL = () => {
-  if (!window.PTS) return; gl = cv.getContext('webgl', { alpha: true, antialias: false, premultipliedAlpha: true }); if (!gl) return;
-  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(o)); return o };
-  prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog); gl.useProgram(prog);
-  for (const u of ['res', 't', 'm', 'burst', 'al', 'dpr', 'lens', 'lp', 'lr']) U[u] = gl.getUniformLocation(prog, u);
-  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-};
-const place = () => {
-  if (!gl) return; const q = Math.min(2, devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight; cv.width = W * q; cv.height = H * q; gl.viewport(0, 0, cv.width, cv.height);
-  me.style.setProperty('--mx', '0px'); me.style.setProperty('--my', '0px'); const h = hero.getBoundingClientRect(), r = me.getBoundingClientRect(); box = { x: r.left - h.left, y: r.top - h.top, w: r.width, h: r.height };
-  const bin = atob(PTS), u8 = Uint8Array.from(bin, c => c.charCodeAt(0)), dv = new DataView(u8.buffer); N = u8.length / 8;
-  const L = W < 700 ? [4, 6, 6, 3] : [5, 8, 9, 7, 3], nodes = L.map((n, i) => Array.from({ length: n }, (_, j) => [W * (.12 + .76 * i / (L.length - 1)), H * .5 + (j - (n - 1) / 2) * H * .74 / Math.max(...L)]));
-  const edges = []; for (let i = 0; i < L.length - 1; i++) for (const a of nodes[i]) for (const b of nodes[i + 1]) edges.push([a, b]);
-  const all = nodes.flat(), D = new Float32Array(N * 13); let s = 5; const R = () => (s = s * 16807 % 2147483647) / 2147483647;
-  for (let i = 0; i < N; i++) {
-    let A; if (R() < .3) { const n = all[i % all.length], g = R() * 6.283, d = Math.sqrt(R()) * (W < 700 ? 8 : 13); A = [n[0] + Math.cos(g) * d, n[1] + Math.sin(g) * d, n[0] + Math.cos(g + .8) * d, n[1] + Math.sin(g + .8) * d] } else { const e = edges[Math.floor(R() * edges.length)]; A = [...e[0], ...e[1]] }
-    const o = i * 8, x = dv.getUint16(o, true) / 60 / 1073, y = dv.getUint16(o + 2, true) / 40 / 1465;
-    D.set([...A, box.x + x * box.w, box.y + y * box.h, u8[o + 4] / 255, u8[o + 5] / 255, u8[o + 6] / 255, R(), R(), R(), 0], i * 13);
-  }
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, D, gl.STATIC_DRAW);
-  [['a', 4, 0], ['b', 2, 4], ['c', 3, 6], ['r', 4, 9]].forEach(([n, k, o]) => { const l = gl.getAttribLocation(prog, n); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, k, gl.FLOAT, false, 52, o * 4) });
-  gl.uniform2f(U.res, W, H); gl.uniform1f(U.dpr, q);
-};
-const drawGL = (t, m, burst, al, ln) => { gl.uniform1f(U.t, t); gl.uniform1f(U.m, m); gl.uniform1f(U.burst, burst); gl.uniform1f(U.al, al); gl.uniform1f(U.lens, ln); gl.uniform2f(U.lp, lx, ly); gl.uniform1f(U.lr, ln ? lens : 0); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.POINTS, 0, N) };
-const settle = () => { playing = false; if (gl) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT) } T = 99; hero.classList.remove('play'); flood.style.setProperty('--r', '150%'); me.style.opacity = ''; me.style.scale = ''; letters.forEach(l => l.style.opacity = ''); nav() };
-const play = () => { if (calm || !gl) return settle(); scrollTo({ top: 0, behavior: 'instant' }); place(); playing = true; T = 0; hero.classList.add('play'); flood.style.setProperty('--r', '0%'); letters.forEach(l => l.style.opacity = 0); wd = letters.map(() => 50); setW(); me.style.opacity = 0; nav() };
-const film = (dt, now) => {
-  T += dt; const m = clamp((T - 1.9) / 1.7), fl = clamp((T - 3.9) / 1.0), ph = clamp((T - 3.95) / .55);
-  drawGL(now, m, clamp((T - 4.2) / 1.3), clamp(T / .7) * (1 - clamp((T - 4.35) / .9)), 0);
-  flood.style.setProperty('--r', ease(fl) * 130 + '%'); me.style.opacity = ph; me.style.scale = 1 + .04 * (1 - out(ph));
-  letters.forEach((l, i) => { const k = clamp((T - 4.05 - Math.abs(i - 2.6) * .07) / .8); l.style.opacity = k > 0 ? 1 : 0; const b = 1 + 1.9 * (k - 1) ** 3 + .9 * (k - 1) ** 2; wd[i] = mix(50, BASE, b) }); setW();
-  if (T > 4.5) nav(true); if (T > 4.9) hero.classList.remove('play'); if (T > 5.6) settle();
-};
-const nav = lit => { const y = scrollY, n = $('nav'), big = innerWidth > 860; n.classList.toggle('s', y > hero.offsetHeight - 70); n.style.setProperty('--nc', playing && !lit ? '#fff' : '#12153a') };
-$('again').onclick = play; $('skip').onclick = settle;
-for (const e of ['wheel', 'touchmove']) addEventListener(e, () => { if (playing && T > .4) settle() }, { passive: true }); addEventListener('keydown', e => { if (playing && !['Tab', 'Shift'].includes(e.key)) settle() });
-hero.addEventListener('pointermove', e => { if (playing || e.pointerType === 'touch') return; const r = me.getBoundingClientRect(), h = hero.getBoundingClientRect(); px = e.clientX; if (!calm) { me.style.setProperty('--mx', (e.clientX / innerWidth - .5) * -14 + 'px'); me.style.setProperty('--my', Math.max(0, (e.clientY / innerHeight - .5) * 10) + 'px') }
-  const inside = e.clientX > r.left + r.width * .12 && e.clientX < r.right - r.width * .12 && e.clientY > r.top + 20 && e.clientY < r.bottom; lensT = inside ? Math.min(78, r.width * .17) : 0; lx = e.clientX - h.left; ly = e.clientY - h.top; me.style.setProperty('--lx', e.clientX - r.left + 'px'); me.style.setProperty('--ly', e.clientY - r.top + 'px') });
-hero.addEventListener('pointerleave', () => { px = -1; lensT = 0 });
-let heroOn = true; onScreen(hero, v => heroOn = v);
-
-/* ---------------- headings stretch as they arrive; project shots scroll inside their frame ---------------- */
-const heads = [...document.querySelectorAll('.k')], pjs = [...document.querySelectorAll('.pj')], mail = document.querySelector('.mail');
-// fix each heading's line breaks at full width, so stretching never reflows the page
-const lockLines = () => { for (const h of heads) { const t = h.dataset.t ??= h.textContent; h.style.fontStretch = '112%'; h.innerHTML = t.split(' ').map(w => `<i style="font-style:normal">${esc(w)}</i>`).join(' '); h.style.textWrap = 'balance'; const L = []; let y = null; for (const w of [...h.children]) { if (y === null || w.offsetTop > y + 4) { L.push([]); y = w.offsetTop } L.at(-1).push(w.textContent) } h.innerHTML = L.map(l => `<span>${esc(l.join(' '))} </span>`).join('') } };
+/* ---------------- scroll effects: headings gain weight, project screens tilt up to face you ---------------- */
+const heads = [...document.querySelectorAll('.k')], pjs = [...document.querySelectorAll('.pj')];
+// fix each heading's line breaks at full weight, so changing weight never reflows the page
+const lockLines = () => { for (const h of heads) { const t = h.dataset.t ??= h.textContent; h.style.fontWeight = 800; h.innerHTML = t.split(' ').map(w => `<i style="font-style:normal">${esc(w)}</i>`).join(' '); h.style.textWrap = 'balance'; const L = []; let y = null; for (const w of [...h.children]) { if (y === null || w.offsetTop > y + 4) { L.push([]); y = w.offsetTop } L.at(-1).push(w.textContent) } h.innerHTML = L.map(l => `<span>${esc(l.join(' '))} </span>`).join('') } };
 const scrollFx = () => {
-  nav(); if (calm) return; const vh = innerHeight;
-  for (const h of heads) { const r = h.getBoundingClientRect(); if (r.top < vh * 1.1 && r.bottom > -60) h.style.fontStretch = mix(62, 112, ease(clamp((vh - r.top) / (vh * .55)))).toFixed(1) + '%' }
-  for (const p of pjs) { const r = p.getBoundingClientRect(); if (r.top > vh || r.bottom < 0) continue; const f = p.querySelector('.fr'), i = f.firstElementChild, k = clamp((vh * .55 - r.top) / (r.height + vh * .1)); i.style.setProperty('--ty', -Math.max(0, i.offsetHeight - f.clientHeight) * ease(k) + 'px') }
-  const r = mail.getBoundingClientRect(); if (r.top < vh) mail.style.fontStretch = mix(50, 78, ease(clamp((vh - r.top) / (vh * .5)))) + '%';
+  $('nav').classList.toggle('s', scrollY > innerHeight * 1.2); if (calm) return; const vh = innerHeight;
+  for (const h of heads) { const r = h.getBoundingClientRect(); if (r.top < vh * 1.1 && r.bottom > -60) h.style.fontWeight = Math.round(mix(200, 800, ease(clamp((vh * 1.02 - r.top) / (vh * .5))))) }
+  pjs.forEach((p, n) => { const r = p.getBoundingClientRect(); if (r.top > vh || r.bottom < 0) return; const f = p.querySelector('.fr'), i = f.firstElementChild, k = ease(clamp((vh - r.top) / (vh * .85))), s = clamp((vh * .45 - r.top) / (r.height * .9)); f.style.transform = `rotateX(${(1 - k) * 46}deg) rotateY(${(1 - k) * (n % 2 ? 22 : -22) + tilt.y}deg) scale(${mix(.72, 1, k)}) translateY(${(1 - k) * 90}px)`; i.style.setProperty('--ty', -Math.max(0, i.offsetHeight - f.clientHeight) * ease(s) + 'px') });
 };
+const tilt = { y: 0 };
 addEventListener('scroll', scrollFx, { passive: true });
-if (matchMedia('(hover:hover)').matches && !calm) for (const p of pjs) { const f = p.querySelector('.fr'); p.onpointermove = e => { const r = f.getBoundingClientRect(); f.style.setProperty('--ry', clamp((e.clientX - r.left) / r.width - .5, -.6, .6) * 9 + 'deg'); f.style.setProperty('--rx', -clamp((e.clientY - r.top) / r.height - .5, -.6, .6) * 7 + 'deg'); f.style.setProperty('--sc', 1.02) }; p.onpointerleave = () => { for (const v of ['--ry', '--rx', '--sc']) f.style.removeProperty(v) } }
+if (matchMedia('(hover:hover)').matches) for (const v of document.querySelectorAll('.v')) { v.onpointermove = e => { const r = v.getBoundingClientRect(); v.style.setProperty('--gx', e.clientX - r.left + 'px'); v.style.setProperty('--gy', e.clientY - r.top + 'px') }; v.onpointerleave = () => v.style.setProperty('--gy', '-200px') }
+// opening a project: its screen grows to fill the window
+for (const p of pjs) p.addEventListener('click', e => { if (calm || p.target || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; e.preventDefault(); const f = p.querySelector('.fr'), r = f.getBoundingClientRect(), w = document.createElement('div'); w.id = 'wipe'; w.style.background = getComputedStyle(p).getPropertyValue('--c'); w.style.inset = `${r.top}px ${innerWidth - r.right}px ${innerHeight - r.bottom}px ${r.left}px`; document.body.append(w); w.offsetWidth; w.style.inset = '0'; w.style.borderRadius = '0'; setTimeout(() => location.href = p.href, 520) });
+addEventListener('pageshow', () => $('wipe')?.remove());
+// figures count up once when they arrive
+if (!calm) document.querySelectorAll('.nums strong').forEach(s => { const o = onScreen(s, v => { if (!v) return; o.disconnect(); const n = +s.dataset.n, d = n % 1 ? 2 : 0, t0 = performance.now(), go = t => { const k = clamp((t - t0) / 1300); s.textContent = (n * out(k)).toFixed(d) + (s.dataset.s || ''); if (k < 1) requestAnimationFrame(go) }; requestAnimationFrame(go) }) });
 
 /* ---------------- AI: a small naive Bayes router, drawn as its own evidence ---------------- */
 const TEAM = { Refunds: 'refund money back return charged twice wrong amount cancel order payment failed refund please invoice billing', Delivery: 'parcel late delivery where is my order shipping courier delayed tracking not arrived address package lost', Support: 'app not working error crash login password broken bug screen help cannot open slow website down', Sales: 'price quote buy demo plan discount how much cost interested new website want to order bulk hire' };
@@ -92,8 +35,8 @@ const route = () => {
   const near = w => voc.has(w) ? w : w.length > 3 ? [...voc].find(v => v.length > 3 && (v.startsWith(w) || w.startsWith(v))) : null, P = (w, t) => ((cnt[t][w] || 0) + .25) / (tot[t] + .25 * voc.size);
   const sc = tn.map(t => ws.reduce((a, w) => { const k = near(w); return k ? a + Math.log(P(k, t)) : a }, 0)), mx = Math.max(...sc), z = sc.map(x => Math.exp(x - mx)), sum = z.reduce((a, b) => a + b), p = z.map(x => x / sum), known = ws.some(near), best = p.indexOf(Math.max(...p));
   const y = (i, n) => H * (i + .5) / n, x0 = Math.min(120, W * .29), x1 = W - Math.min(150, W * .4); let o = '';
-  ws.forEach((w, i) => { const k = near(w), q = k ? tn.map(t => P(k, t)) : [0, 0, 0, 0], m = q.reduce((a, b) => a + b) || 1; q.forEach((v, j) => { const e = v / m; o += `<path d="M${x0} ${y(i, ws.length)}C${(x0 + x1) / 2} ${y(i, ws.length)} ${(x0 + x1) / 2} ${y(j, 4)} ${x1} ${y(j, 4)}" fill="none" stroke="${known && j === best && e > .3 ? '#db310a' : '#12153a'}" stroke-opacity="${.12 + e * .8}" stroke-width="${.8 + e * 9}"/>` }); o += `<text x="${x0 - 10}" y="${y(i, ws.length) + 6}" text-anchor="end" font-size="17" font-weight="600" fill="#12153a" opacity="${k ? 1 : .45}">${esc(w.slice(0, 12))}</text>` });
-  tn.forEach((t, j) => { const v = known ? p[j] : .25, b = known && j === best; o += `<circle cx="${x1}" cy="${y(j, 4)}" r="${7 + v * 16}" fill="${b ? '#db310a' : '#12153a'}"/><text x="${x1 + 30}" y="${y(j, 4)}" font-size="18" font-weight="700" fill="#12153a">${t}</text><text x="${x1 + 30}" y="${y(j, 4) + 20}" font-size="15" fill="#12153a">${known ? Math.round(v * 100) + '%' : 'not sure'}</text>` }); s.innerHTML = o;
+  ws.forEach((w, i) => { const k = near(w), q = k ? tn.map(t => P(k, t)) : [0, 0, 0, 0], m = q.reduce((a, b) => a + b) || 1; q.forEach((v, j) => { const e = v / m; o += `<path d="M${x0} ${y(i, ws.length)}C${(x0 + x1) / 2} ${y(i, ws.length)} ${(x0 + x1) / 2} ${y(j, 4)} ${x1} ${y(j, 4)}" fill="none" stroke="${known && j === best && e > .3 ? '#7f97ff' : '#eef2ff'}" stroke-opacity="${.12 + e * .8}" stroke-width="${.8 + e * 9}"/>` }); o += `<text x="${x0 - 10}" y="${y(i, ws.length) + 6}" text-anchor="end" font-size="17" font-weight="600" fill="#eef2ff" opacity="${k ? 1 : .45}">${esc(w.slice(0, 12))}</text>` });
+  tn.forEach((t, j) => { const v = known ? p[j] : .25, b = known && j === best; o += `<circle cx="${x1}" cy="${y(j, 4)}" r="${7 + v * 16}" fill="${b ? '#7f97ff' : '#eef2ff'}"/><text x="${x1 + 30}" y="${y(j, 4)}" font-size="18" font-weight="700" fill="#eef2ff">${t}</text><text x="${x1 + 30}" y="${y(j, 4) + 20}" font-size="15" fill="#eef2ff">${known ? Math.round(v * 100) + '%' : 'not sure'}</text>` }); s.innerHTML = o;
 };
 $('msg').oninput = route;
 
@@ -111,10 +54,10 @@ const wide = () => { $('site').style.width = mix(230, $('site').parentElement.cl
 let fun = [], fc, fOn = false; const fmt = n => Math.round(n).toLocaleString('en-IN'); onScreen($('fun'), v => fOn = v);
 const drawFun = dt => {
   if (!fc) fc = fitCanvas($('fun')); const [g, W, H] = fc, b = +$('bud').value, V = b / 150 * 1000, C = V * .015, L = C * .05, xs = [W * .02, W * .4, W * .74, W * .99], hs = [H * .8, H * .36, H * .15], my = H * .44; g.clearRect(0, 0, W, H); $('budv').textContent = '₹' + fmt(b);
-  ['#d9ccff', '#8f7be0', '#db310a'].forEach((c, i) => { g.fillStyle = c; g.beginPath(); const a = hs[i], z = i < 2 ? hs[i + 1] : hs[2]; g.moveTo(xs[i], my - a / 2); g.bezierCurveTo(mix(xs[i], xs[i + 1], .5), my - a / 2, mix(xs[i], xs[i + 1], .5), my - z / 2, xs[i + 1], my - z / 2); g.lineTo(xs[i + 1], my + z / 2); g.bezierCurveTo(mix(xs[i], xs[i + 1], .5), my + z / 2, mix(xs[i], xs[i + 1], .5), my + a / 2, xs[i], my + a / 2); g.fill() });
+  ['#13236f', '#2447ff', '#eef2ff'].forEach((c, i) => { g.fillStyle = c; g.beginPath(); const a = hs[i], z = i < 2 ? hs[i + 1] : hs[2]; g.moveTo(xs[i], my - a / 2); g.bezierCurveTo(mix(xs[i], xs[i + 1], .5), my - a / 2, mix(xs[i], xs[i + 1], .5), my - z / 2, xs[i + 1], my - z / 2); g.lineTo(xs[i + 1], my + z / 2); g.bezierCurveTo(mix(xs[i], xs[i + 1], .5), my + z / 2, mix(xs[i], xs[i + 1], .5), my + a / 2, xs[i], my + a / 2); g.fill() });
   const want = 30 + b / 100000 * 200; while (fun.length < want) fun.push({ x: Math.random(), u: Math.random() - .5, v: .06 + Math.random() * .08, d: Math.random() }); fun.length = Math.min(fun.length, Math.ceil(want));
-  g.fillStyle = '#12153a'; for (const p of fun) { p.x += p.v * dt; if (p.x > 1) { p.x = 0; p.u = Math.random() - .5; p.d = Math.random() } const X = mix(xs[0], xs[3], p.x), i = X < xs[1] ? 0 : X < xs[2] ? 1 : 2; if ((i > 0 && p.d < .5) || (i > 1 && p.d < .75)) continue; const h = mix(hs[i], i < 2 ? hs[i + 1] : hs[2], ease((X - xs[i]) / (xs[i + 1] - xs[i]))); if (i === 2) g.fillStyle = '#fff'; g.beginPath(); g.arc(X, my + p.u * h * .86, 2.4, 0, 7); g.fill(); g.fillStyle = '#12153a' }
-  [[V, 'see it'], [C, 'click'], [L, L < 1.5 ? 'lead' : 'leads']].forEach(([n, l], i) => { g.fillStyle = '#12153a'; g.font = `800 ${W < 420 ? 17 : 23}px ${FONT}`; g.fillText(fmt(n), xs[i], H - 24); g.font = '600 16px Ins, sans-serif'; g.fillText(l, xs[i], H - 4) });
+  g.fillStyle = '#eef2ff'; for (const p of fun) { p.x += p.v * dt; if (p.x > 1) { p.x = 0; p.u = Math.random() - .5; p.d = Math.random() } const X = mix(xs[0], xs[3], p.x), i = X < xs[1] ? 0 : X < xs[2] ? 1 : 2; if ((i > 0 && p.d < .5) || (i > 1 && p.d < .75)) continue; const h = mix(hs[i], i < 2 ? hs[i + 1] : hs[2], ease((X - xs[i]) / (xs[i + 1] - xs[i]))); if (i === 2) g.fillStyle = '#0b1fa8'; g.beginPath(); g.arc(X, my + p.u * h * .86, 2.4, 0, 7); g.fill(); g.fillStyle = '#eef2ff' }
+  [[V, 'see it'], [C, 'click'], [L, L < 1.5 ? 'lead' : 'leads']].forEach(([n, l], i) => { g.fillStyle = '#eef2ff'; g.font = `800 ${W < 420 ? 14 : 21}px ${FONT}`; g.fillText(fmt(n), Math.min(xs[i], W - (W < 420 ? 46 : 74)), H - 24); g.font = '600 16px Man, sans-serif'; g.fillText(l, Math.min(xs[i], W - (W < 420 ? 46 : 74)), H - 4) });
 }; $('bud').oninput = () => drawFun(0);
 
 /* ---------------- editing studio ---------------- */
@@ -133,22 +76,22 @@ const ramp = t => { const f = u => u < .32 ? u / .32 * .42 : u < .72 ? .42 + (u 
 let noise = null; const drawEd = () => {
   const t = et; G.setTransform(1, 0, 0, 1, 0, 0); G.filter = 'none';
   if (ei === 0) { const b = Math.floor(t * 2), f = t * 2 - b, z = 1.03 + .16 * (1 - out(clamp(f * 2.2))); frame([0, 1, 2, 3, 1, 0, 3, 2][b % 8], t * .8 + b * .3, z); if (f < .12) { G.fillStyle = `rgba(255,255,255,${.7 * (1 - f / .12)})`; G.fillRect(0, 0, X, Y) } }
-  if (ei === 1) { frame(0, t * .5, 1.02 + t * .008); const k = Math.min(words.length - 1, Math.floor(t / LEN * words.length)), s = Math.floor(k / 3) * 3; G.textAlign = 'center'; words.slice(s, s + 3).forEach((w, j) => { const on = s + j === k; if (s + j > k) return; const age = clamp((t - (s + j) / words.length * LEN) * 6), z = mix(.6, 1, 1 + 2.7 * (age - 1) ** 3 + 1.7 * (age - 1) ** 2); G.save(); G.translate(X / 2, 610 + j * 92); G.scale(z, z); G.font = `900 78px ${FONT}`; const w0 = G.measureText(w).width + 44; if (on) rr(-w0 / 2, -72, w0, 90, 8, '#db310a'); G.fillStyle = '#fff'; if (!on) { G.strokeStyle = '#12153a'; G.lineWidth = 14; G.lineJoin = 'round'; G.strokeText(w, 0, 0) } G.fillText(w, 0, 0); G.restore() }); G.textAlign = 'left' }
-  if (ei === 2) { const p = ramp(t), u = (t % 4) / 4, fast = u < .32 || u > .72; if (fast) { for (let k = 0; k < 4; k++) { G.globalAlpha = 1 / (k + 1); frame(1, p - k * .035, 1.06 + k * .02) } G.globalAlpha = 1 } else frame(1, p, 1.22); const v = fast ? '3x' : '0.3x'; rr(30, 40, 150, 70, 8, '#12153acc'); G.fillStyle = '#fff'; G.font = `900 40px ${FONT}`; G.fillText(v, 52, 89) }
-  if (ei === 3) { const s = t < 4 ? 2 : 3, w = X * ease(clamp((t % 4) / 3)); frame(s, t); G.save(); G.globalCompositeOperation = 'saturation'; G.globalAlpha = .72; G.fillStyle = '#808080'; G.fillRect(w, 0, X - w, Y); G.globalCompositeOperation = 'source-over'; G.globalAlpha = .22; G.fillStyle = '#c4c8d0'; G.fillRect(w, 0, X - w, Y); G.globalAlpha = .34; G.globalCompositeOperation = 'soft-light'; G.fillStyle = '#ff8a3c'; G.fillRect(0, 0, w, Y * .55); G.fillStyle = '#0a7f9c'; G.fillRect(0, Y * .55, w, Y * .45); G.restore(); G.fillStyle = '#fff'; G.fillRect(w - 3, 0, 6, Y); G.font = '700 28px Ins, sans-serif'; if (w > 150) G.fillText('Graded', 28, 60); if (w < X - 150) G.fillText('Original', X - 140, 60) }
-  if (ei === 4) { const pr = 'A lighthouse at sunset, calm sea, warm low sun, painted poster style, vertical 9:16', k = clamp((t - 2.6) / 3.6); frame(2, t); if (k < 1) { const q = Math.max(1, Math.round(64 * (1 - ease(k)))); noise ??= document.createElement('canvas'); const w = Math.max(6, Math.round(X / q)), h = Math.max(10, Math.round(Y / q)); noise.width = w; noise.height = h; const n = noise.getContext('2d'); n.drawImage(sc, 0, 0, w, h); G.imageSmoothingEnabled = false; G.drawImage(noise, 0, 0, w, h, 0, 0, X, Y); G.imageSmoothingEnabled = true; const a = (1 - k) ** 1.5; if (a > .02) { G.globalAlpha = a; for (let y = 0; y < Y; y += 30) for (let x = 0; x < X; x += 30) { const v = Math.sin(x * 12.9 + y * 78.2 + Math.floor(t * 12) * 3.1) * 43758.5; const r = v - Math.floor(v); G.fillStyle = r < .33 ? '#12153a' : r < .6 ? '#d9ccff' : r < .8 ? '#db310a' : '#fff'; G.fillRect(x, y, 30, 30) } G.globalAlpha = 1 } } rr(24, 24, X - 48, 206, 12, '#12153af2'); G.fillStyle = '#fff'; G.font = '600 29px Ins, sans-serif'; const tx = pr.slice(0, Math.floor(t / 2.4 * pr.length)); let ln = '', y = 72; for (const w of tx.split(' ')) { if (G.measureText(ln + w).width > X - 110) { G.fillText(ln, 50, y); y += 40; ln = '' } ln += w + ' ' } G.fillText(ln, 50, y); if (tx.length < pr.length && t % .6 < .4) G.fillRect(52 + G.measureText(ln).width, y - 24, 4, 30) }
+  if (ei === 1) { frame(0, t * .5, 1.02 + t * .008); const k = Math.min(words.length - 1, Math.floor(t / LEN * words.length)), s = Math.floor(k / 3) * 3; G.textAlign = 'center'; words.slice(s, s + 3).forEach((w, j) => { const on = s + j === k; if (s + j > k) return; const age = clamp((t - (s + j) / words.length * LEN) * 6), z = mix(.6, 1, 1 + 2.7 * (age - 1) ** 3 + 1.7 * (age - 1) ** 2); G.save(); G.translate(X / 2, 610 + j * 92); G.scale(z, z); G.font = `800 62px ${FONT}`; const w0 = G.measureText(w).width + 44; if (on) rr(-w0 / 2, -72, w0, 90, 8, '#2447ff'); G.fillStyle = '#fff'; if (!on) { G.strokeStyle = '#070d2d'; G.lineWidth = 14; G.lineJoin = 'round'; G.strokeText(w, 0, 0) } G.fillText(w, 0, 0); G.restore() }); G.textAlign = 'left' }
+  if (ei === 2) { const p = ramp(t), u = (t % 4) / 4, fast = u < .32 || u > .72; if (fast) { for (let k = 0; k < 4; k++) { G.globalAlpha = 1 / (k + 1); frame(1, p - k * .035, 1.06 + k * .02) } G.globalAlpha = 1 } else frame(1, p, 1.22); const v = fast ? '3x' : '0.3x'; rr(30, 40, 150, 70, 8, '#070d2dcc'); G.fillStyle = '#fff'; G.font = `800 32px ${FONT}`; G.fillText(v, 52, 89) }
+  if (ei === 3) { const s = t < 4 ? 2 : 3, w = X * ease(clamp((t % 4) / 3)); frame(s, t); G.save(); G.globalCompositeOperation = 'saturation'; G.globalAlpha = .72; G.fillStyle = '#808080'; G.fillRect(w, 0, X - w, Y); G.globalCompositeOperation = 'source-over'; G.globalAlpha = .22; G.fillStyle = '#c4c8d0'; G.fillRect(w, 0, X - w, Y); G.globalAlpha = .34; G.globalCompositeOperation = 'soft-light'; G.fillStyle = '#ff8a3c'; G.fillRect(0, 0, w, Y * .55); G.fillStyle = '#0a7f9c'; G.fillRect(0, Y * .55, w, Y * .45); G.restore(); G.fillStyle = '#fff'; G.fillRect(w - 3, 0, 6, Y); G.font = '700 28px Man, sans-serif'; if (w > 150) G.fillText('Graded', 28, 60); if (w < X - 150) G.fillText('Original', X - 140, 60) }
+  if (ei === 4) { const pr = 'A lighthouse at sunset, calm sea, warm low sun, painted poster style, vertical 9:16', k = clamp((t - 2.6) / 3.6); frame(2, t); if (k < 1) { const q = Math.max(1, Math.round(64 * (1 - ease(k)))); noise ??= document.createElement('canvas'); const w = Math.max(6, Math.round(X / q)), h = Math.max(10, Math.round(Y / q)); noise.width = w; noise.height = h; const n = noise.getContext('2d'); n.drawImage(sc, 0, 0, w, h); G.imageSmoothingEnabled = false; G.drawImage(noise, 0, 0, w, h, 0, 0, X, Y); G.imageSmoothingEnabled = true; const a = (1 - k) ** 1.5; if (a > .02) { G.globalAlpha = a; for (let y = 0; y < Y; y += 30) for (let x = 0; x < X; x += 30) { const v = Math.sin(x * 12.9 + y * 78.2 + Math.floor(t * 12) * 3.1) * 43758.5; const r = v - Math.floor(v); G.fillStyle = r < .33 ? '#070d2d' : r < .6 ? '#cfd8ff' : r < .8 ? '#2447ff' : '#fff'; G.fillRect(x, y, 30, 30) } G.globalAlpha = 1 } } rr(24, 24, X - 48, 206, 12, '#070d2df2'); G.fillStyle = '#fff'; G.font = '600 29px Man, sans-serif'; const tx = pr.slice(0, Math.floor(t / 2.4 * pr.length)); let ln = '', y = 72; for (const w of tx.split(' ')) { if (G.measureText(ln + w).width > X - 110) { G.fillText(ln, 50, y); y += 40; ln = '' } ln += w + ' ' } G.fillText(ln, 50, y); if (tx.length < pr.length && t % .6 < .4) G.fillRect(52 + G.measureText(ln).width, y - 24, 4, 30) }
 };
 const drawTrack = () => {
-  if (!tk) tk = fitCanvas(track); const [g, W, H] = tk, x = t => t / LEN * (W - 8) + 4, sm = W < 520; g.clearRect(0, 0, W, H); g.font = `600 ${sm ? 13 : 15}px Ins, sans-serif`; g.textBaseline = 'middle';
+  if (!tk) tk = fitCanvas(track); const [g, W, H] = tk, x = t => t / LEN * (W - 8) + 4, sm = W < 520; g.clearRect(0, 0, W, H); g.font = `600 ${sm ? 13 : 15}px Man, sans-serif`; g.textBaseline = 'middle';
   const clip = (a, b, y, h, c, s, k = '#fff') => { g.fillStyle = c; g.beginPath(); g.roundRect(x(a) + 1, y, x(b) - x(a) - 2, h, 4); g.fill(); if (s && g.measureText(s).width < x(b) - x(a) - 16) { g.fillStyle = k; g.fillText(s, x(a) + 9, y + h / 2 + 1) } };
-  g.fillStyle = '#c5c8ea'; for (let s = 0; s <= LEN; s++) { g.fillRect(x(s), 0, 1.5, 7); if (s < LEN) g.fillText(s + 's', x(s) + 5, 7) }
+  g.fillStyle = '#aebaf0'; for (let s = 0; s <= LEN; s++) { g.fillRect(x(s), 0, 1.5, 7); if (s < LEN) g.fillText(s + 's', x(s) + 5, 7) }
   const nm = ['Coffee', 'Street', 'Sea', 'City'];
   if (ei === 0) for (let b = 0; b < 16; b++) { const s = [0, 1, 2, 3, 1, 0, 3, 2][b % 8]; clip(b / 2, b / 2 + .5, 22, 38, ['#a4552e', '#2b8f7a', '#1f7f9c', '#6a4bb0'][s], sm ? '' : nm[s]) }
-  if (ei === 1) { clip(0, 8, 22, 38, '#a4552e', 'Coffee'); words.forEach((w, i) => clip(i / words.length * LEN, (i + 1) / words.length * LEN, 66, 26, '#db310a', w)) }
-  if (ei === 2) { clip(0, 4, 22, 38, '#2b8f7a', 'Street'); clip(4, 8, 22, 38, '#2b8f7a', 'Street'); g.strokeStyle = '#ff8a66'; g.lineWidth = 3; g.beginPath(); for (let i = 0; i <= 160; i++) { const u = (i / 20 % 4) / 4, f = 1 / (1 + Math.exp((u - .32) * 60)) + 1 / (1 + Math.exp((.72 - u) * 60)); g.lineTo(x(i / 20), 92 - f * 24) } g.stroke() }
-  if (ei === 3) { clip(0, 4, 22, 38, '#1f7f9c', 'Sea'); clip(4, 8, 22, 38, '#6a4bb0', 'City'); clip(0, 8, 66, 26, '#d9ccff', 'Warm highlights, teal shadows', '#12153a') }
-  if (ei === 4) { clip(0, 2.6, 22, 38, '#db310a', 'Write prompt'); clip(2.6, 6.2, 22, 38, '#d9ccff', 'Generate', '#12153a'); clip(6.2, 8, 22, 38, '#1f7f9c', 'Final shot') }
-  g.fillStyle = '#8b90d0'; const n = Math.floor(W / 5); for (let i = 0; i < n; i++) { const s = i / n * LEN, b = (s * 2) % 1, a = (.25 + .75 * Math.exp(-b * 5)) * (.55 + .45 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * .37))); g.fillRect(4 + i * 5, 121 - a * 22, 3, a * 44) }
+  if (ei === 1) { clip(0, 8, 22, 38, '#a4552e', 'Coffee'); words.forEach((w, i) => clip(i / words.length * LEN, (i + 1) / words.length * LEN, 66, 26, '#2447ff', w)) }
+  if (ei === 2) { clip(0, 4, 22, 38, '#2b8f7a', 'Street'); clip(4, 8, 22, 38, '#2b8f7a', 'Street'); g.strokeStyle = '#8fa4ff'; g.lineWidth = 3; g.beginPath(); for (let i = 0; i <= 160; i++) { const u = (i / 20 % 4) / 4, f = 1 / (1 + Math.exp((u - .32) * 60)) + 1 / (1 + Math.exp((.72 - u) * 60)); g.lineTo(x(i / 20), 92 - f * 24) } g.stroke() }
+  if (ei === 3) { clip(0, 4, 22, 38, '#1f7f9c', 'Sea'); clip(4, 8, 22, 38, '#6a4bb0', 'City'); clip(0, 8, 66, 26, '#cfd8ff', 'Warm highlights, teal shadows', '#070d2d') }
+  if (ei === 4) { clip(0, 2.6, 22, 38, '#2447ff', 'Write prompt'); clip(2.6, 6.2, 22, 38, '#cfd8ff', 'Generate', '#070d2d'); clip(6.2, 8, 22, 38, '#1f7f9c', 'Final shot') }
+  g.fillStyle = '#5b78ff'; const n = Math.floor(W / 5); for (let i = 0; i < n; i++) { const s = i / n * LEN, b = (s * 2) % 1, a = (.25 + .75 * Math.exp(-b * 5)) * (.55 + .45 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * .37))); g.fillRect(4 + i * 5, 121 - a * 22, 3, a * 44) }
   g.fillStyle = '#fff'; g.fillRect(x(et) - 1.5, 0, 3, H); g.beginPath(); g.moveTo(x(et) - 8, 0); g.lineTo(x(et) + 8, 0); g.lineTo(x(et), 12); g.fill(); track.setAttribute('aria-valuenow', et.toFixed(1)); track.setAttribute('aria-valuetext', et.toFixed(1) + ' seconds');
 };
 const redraw = () => { drawEd(); drawTrack() };
@@ -160,11 +103,11 @@ track.onkeydown = e => { const d = { ArrowRight: .1, ArrowLeft: -.1, PageUp: 1, 
 onScreen($('editing'), v => eVis = v);
 
 /* ---------------- lists ---------------- */
-$('cert').innerHTML = [['Agentforce', 'Salesforce', 2025], ['Introduction to Modern AI', 'Ideathon', 2026], ['Introduction to Data Science', 'Ideathon', 2026], ['Python Essentials 1', 'Ideathon', 2026], ['Relational to Document Model', 'MongoDB', 2025], ['Web Development Bootcamp', 'Udemy', 2025], ['Introduction to Internet of Things', 'NPTEL', 2025], ['Introduction to Networks', 'Cisco', 2024]].map(c => `<div class="r" style="padding:10px 0"><span>${c[2]}</span><b style="font-size:18px">${c[0]}</b>${c[1]}</div>`).join('');
-$('skills').innerHTML = '<h3 style="font-size:clamp(25px,2.8vw,36px);margin-bottom:18px">What I work with</h3>' + [['AI and ML', 'Machine learning, deep learning, LLMs, Scikit-learn, TensorFlow, Pandas, NumPy'], ['CRM and cloud', 'Salesforce, Agentforce, AWS'], ['Web', 'React, Node.js, Express, REST APIs, HTML, CSS'], ['Languages', 'Python, Java, C, JavaScript'], ['Data', 'MySQL, MongoDB'], ['Marketing', 'Digital marketing, campaigns, landing pages'], ['Editing', 'CapCut, AI editing, prompting'], ['Tools', 'Git, GitHub, VS Code, Postman, Jupyter Notebook']].map(s => `<div class="sk"><b>${s[0]}</b><p>${s[1]}</p></div>`).join('');
+$('cert').innerHTML = [['Agentforce', 'Salesforce', 2025], ['Introduction to Modern AI', 'Ideathon', 2026], ['Introduction to Data Science', 'Ideathon', 2026], ['Python Essentials 1', 'Ideathon', 2026], ['Relational to Document Model', 'MongoDB', 2025], ['Web Development Bootcamp', 'Udemy', 2025], ['Introduction to Internet of Things', 'NPTEL', 2025], ['Introduction to Networks', 'Cisco', 2024]].map(c => `<div class="r" style="padding:10px 0"><span>${c[2]}</span><b>${c[0]}</b>${c[1]}</div>`).join('');
+$('skills').innerHTML = '<h3>What I work with</h3>' + [['AI and ML', 'Machine learning, deep learning, LLMs, Scikit-learn, TensorFlow, Pandas, NumPy'], ['CRM and cloud', 'Salesforce, Agentforce, AWS'], ['Web', 'React, Node.js, Express, REST APIs, HTML, CSS'], ['Languages', 'Python, Java, C, JavaScript'], ['Data', 'MySQL, MongoDB'], ['Marketing', 'Digital marketing, campaigns, landing pages'], ['Editing', 'CapCut, AI editing, prompting'], ['Tools', 'Git, GitHub, VS Code, Postman, Jupyter Notebook']].map(s => `<div class="sk"><b>${s[0]}</b><p>${s[1]}</p></div>`).join('');
 
 /* ---------------- contact ---------------- */
-const MAIL = 'suhasmohan2404@gmail.com', KEY = 'suhas-draft', TOP = ['AI feature', 'Web app', 'Salesforce CRM', 'Digital marketing', 'Video editing'];
+const MAIL = 'suhasmohan2404@gmail.com', KEY = 'suhas-draft', TOP = ['AI feature', 'Web app', 'CRM dev', 'Digital marketing', 'Video editing'];
 $('ch').innerHTML = TOP.map((t, i) => `<label><input type="checkbox" id="c${i}" value="${t}">${t}</label>`).join('');
 const letter = () => { const s = TOP.filter((_, i) => $('c' + i).checked), n = $('cn').value.trim(), d = $('cd').value.trim(), m = $('cm').value.trim(); return { sub: `${s.length ? s.join(', ') : 'New'} project${n ? ' for ' + n : ''}`, body: `Hi Suhas,\n\n${m || 'I have a project I would like to talk about.'}\n${s.length ? `\nWhat I need: ${s.join(', ')}` : ''}${d ? `\nWhen: ${d}` : ''}\n\n${n || ''}`.trim() } };
 const sync = () => { const l = letter(), e = encodeURIComponent; $('gm').href = `https://mail.google.com/mail/?view=cm&fs=1&to=${MAIL}&su=${e(l.sub)}&body=${e(l.body)}`; $('ml').href = `mailto:${MAIL}?subject=${e(l.sub)}&body=${e(l.body)}`; try { sessionStorage.setItem(KEY, JSON.stringify([TOP.map((_, i) => $('c' + i).checked), $('cn').value, $('cd').value, $('cm').value])) } catch { } };
@@ -175,14 +118,12 @@ $('cpm').onclick = e => copy(MAIL, e.currentTarget, 'Copied address'); $('cpx').
 
 /* ---------------- one clock for everything ---------------- */
 let last = 0; const loop = ms => {
-  const dt = Math.min(.05, (ms - last) / 1000), now = ms / 1000; last = ms;
-  if (heroOn) { if (playing) film(dt, now); else { nameGoal(now); wd = wd.map((w, i) => w + (goal[i] - w) * .09); setW(); const was = lens; lens += (lensT - lens) * .16; if (lens < .5) lens = 0; if (gl && (lens || was)) { me.style.setProperty('--lr', lens + 'px'); drawGL(now, 1, 0, lens ? 1 : 0, 1) } } }
+  const dt = Math.min(.05, (ms - last) / 1000); last = ms; if (SCENE.ok) SCENE.tick(dt, ms / 1000);
   if (crmOn && (ct += dt) > 1.5) { ct = 0; crmTick() } if (fOn) drawFun(dt); if (eVis && eon) { et = (et + dt) % LEN; redraw() }
   requestAnimationFrame(loop);
 };
-const start = () => { fitName(); lockLines(); try { initGL() } catch (e) { gl = null; console.warn(e) } place(); route(); wide(); drawFun(0); redraw(); scrollFx(); if (scrollY > 40 || location.hash) settle(); else play(); if (!calm) requestAnimationFrame(loop) };
-let rw = innerWidth; addEventListener('resize', () => { if (rw === innerWidth) return; rw = innerWidth; if (playing) settle(); fitName(); lockLines(); place(); fc = tk = null; route(); wide(); board(); drawFun(0); redraw(); scrollFx() });
-Promise.race([Promise.all([document.fonts.load('800 40px Any'), document.fonts.load('600 16px Ins'), me.decode().catch(() => { })]), new Promise(r => setTimeout(r, 2500))]).then(start);
-window.__film = t => { T = t; playing = true };
+const fit = () => { fc = tk = null; lockLines(); route(); wide(); board(); drawFun(0); redraw(); scrollFx() };
+let rw = innerWidth; addEventListener('resize', () => { if (rw === innerWidth) return; rw = innerWidth; fit(); if (SCENE.ok) SCENE.size() });
+Promise.race([Promise.all([document.fonts.load('800 40px Unb'), document.fonts.load('600 16px Man')]), new Promise(r => setTimeout(r, 2500))]).then(async () => { fit(); if (SCENE.ok) await SCENE.load(); if (!calm) requestAnimationFrame(loop); if (location.hash) document.querySelector(location.hash)?.scrollIntoView({ behavior: 'instant' }) });
 window.__edit = (i, t) => { ei = i; et = t; pause(false); [...$('tabs').children].forEach((x, k) => x.setAttribute('aria-pressed', k === i)); redraw() };
 }
